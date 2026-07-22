@@ -1,0 +1,36 @@
+documents:
+  - source_id: jp-jps-national-pension-contribution-history
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/jps/national-pension/contribution-history
+    title: 国民年金保険料の変遷
+    source_url: https://www.nenkin.go.jp/service/kokunen/hokenryo/hensen.html
+    source_format: html
+    language: ja
+    source_as_of: '2026-07-22'
+    expression_date: '2017-04-01'
+    metadata:
+      primary_source: true
+      source_authority: Japan Pension Service
+      document_subtype: historical_parameter_table
+      program: National Pension
+      original_calendar: Japanese fiscal year
+      supported_start: '2017-04-01'
+  - source_id: jp-mhlw-employment-insurance-rates-fy2017
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/mhlw/employment-insurance/rates/fy2017
+    title: 平成29年度の雇用保険料率について
+    source_url: https://www.mhlw.go.jp/file/04-Houdouhappyou-11607000-Shokugyouanteikyoku-Koyouhokenka/0000159614.pdf
+    source_format: pdf
+    language: ja
+    source_as_of: '2026-07-22'
+    expression_date: '2017-04-01'
+    metadata:
+      primary_source: true
+      source_authority: Ministry of Health, Labour and Welfare
+      document_subtype: annual_contribution_rate_notice
+      program: Employment Insurance
+      original_date: 平成29年度
+      normalized_period: 2017-04-01/2018-03-31
+      supported_start: '2017-04-01'

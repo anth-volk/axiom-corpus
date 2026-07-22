@@ -1,0 +1,28 @@
+documents:
+  - law_id: 340AC0000000033
+    title: 所得税法
+    document_class: statute
+  - law_id: 332AC0000000026
+    title: 租税特別措置法
+    document_class: statute
+  - law_id: 423AC0000000117
+    title: 東日本大震災からの復興のための施策を実施するために必要な財源の確保に関する特別措置法
+    document_class: statute
+  - law_id: 346AC0000000073
+    title: 児童手当法
+    document_class: statute
+  - law_id: 336AC0000000238
+    title: 児童扶養手当法
+    document_class: statute
+  - law_id: 339AC0000000134
+    title: 特別児童扶養手当等の支給に関する法律
+    document_class: statute
+  - law_id: 334AC0000000141
+    title: 国民年金法
+    document_class: statute
+  - law_id: 329AC0000000115
+    title: 厚生年金保険法
+    document_class: statute
+  - law_id: 349AC0000000116
+    title: 雇用保険法
+    document_class: statute

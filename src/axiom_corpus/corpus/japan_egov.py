@@ -1,0 +1,483 @@
+"""Japanese e-Gov Law API v2 source-first corpus adapter.
+
+The adapter retains every JSON response byte-for-byte and emits one normalized
+provision per article. Snapshot identity includes the e-Gov law ID and the
+Gregorian as-of date; original Japanese era expressions remain in metadata.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import requests
+import yaml
+
+from axiom_corpus.corpus.artifacts import CorpusArtifactStore, sha256_bytes
+from axiom_corpus.corpus.coverage import ProvisionCoverageReport, compare_provision_coverage
+from axiom_corpus.corpus.japanese_dates import normalize_era_year_in_law_number
+from axiom_corpus.corpus.models import DocumentClass, ProvisionRecord, SourceInventoryItem
+from axiom_corpus.corpus.supabase import deterministic_provision_id
+
+EGOV_API_BASE = "https://laws.e-gov.go.jp/api/2"
+EGOV_SOURCE_AUTHORITY = "Digital Agency, Government of Japan (e-Gov Law Search)"
+EGOV_SOURCE_FORMAT = "e-gov-law-api-v2-json"
+EGOV_HEADERS = {
+    "Accept": "application/json",
+    "User-Agent": "anth-volk-japan-rules/0.1 (+https://github.com/anth-volk/rulespec-jp)",
+}
+
+
+@dataclass(frozen=True)
+class JapanEgovLaw:
+    """One e-Gov law selected for ingestion."""
+
+    law_id: str
+    title: str | None = None
+    document_class: str = DocumentClass.STATUTE.value
+    jurisdiction: str = "jp"
+
+    @property
+    def citation_law_id(self) -> str:
+        return self.law_id.lower()
+
+
+@dataclass(frozen=True)
+class JapanEgovRevision:
+    """One distinct effective-date snapshot selected from e-Gov history."""
+
+    law_id: str
+    enforcement_date: date
+    revision_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class JapanEgovExtractReport:
+    """Artifact paths and coverage for one Japanese ingest run."""
+
+    version: str
+    law_count: int
+    snapshot_count: int
+    provisions_written: int
+    inventory_path: Path
+    provisions_path: Path
+    coverage_path: Path
+    coverage: ProvisionCoverageReport
+    source_paths: tuple[Path, ...]
+
+
+def load_japan_egov_laws(path: str | Path) -> tuple[JapanEgovLaw, ...]:
+    """Load a ``documents`` manifest for Japanese e-Gov laws."""
+
+    payload = yaml.safe_load(Path(path).read_text())
+    if not isinstance(payload, dict) or not isinstance(payload.get("documents"), list):
+        raise ValueError("Japan e-Gov manifest must contain a documents list")
+    laws: list[JapanEgovLaw] = []
+    seen: set[str] = set()
+    for item in payload["documents"]:
+        if not isinstance(item, dict):
+            raise ValueError("each Japan e-Gov manifest document must be a mapping")
+        law_id = str(item["law_id"]).strip()
+        if not law_id or law_id in seen:
+            raise ValueError(f"empty or duplicate e-Gov law_id: {law_id!r}")
+        seen.add(law_id)
+        laws.append(
+            JapanEgovLaw(
+                law_id=law_id,
+                title=item.get("title"),
+                document_class=str(item.get("document_class", DocumentClass.STATUTE.value)),
+                jurisdiction=str(item.get("jurisdiction", "jp")),
+            )
+        )
+    if not laws:
+        raise ValueError("Japan e-Gov manifest must select at least one law")
+    return tuple(laws)
+
+
+def select_revision_dates(
+    payload: Mapping[str, Any],
+    *,
+    start: date,
+    through: date,
+) -> tuple[JapanEgovRevision, ...]:
+    """Select one consolidated snapshot per distinct effective date."""
+
+    law_info = payload.get("law_info")
+    if not isinstance(law_info, Mapping):
+        raise ValueError("e-Gov revision response is missing law_info")
+    law_id = str(law_info.get("law_id", "")).strip()
+    if not law_id:
+        raise ValueError("e-Gov revision response is missing law_id")
+    raw_revisions = payload.get("revisions")
+    if not isinstance(raw_revisions, list):
+        raise ValueError("e-Gov revision response is missing revisions")
+
+    by_date: dict[date, list[str]] = {start: []}
+    for row in raw_revisions:
+        if not isinstance(row, Mapping):
+            continue
+        raw_date = row.get("amendment_enforcement_date")
+        if not isinstance(raw_date, str):
+            continue
+        try:
+            enforcement_date = date.fromisoformat(raw_date)
+        except ValueError:
+            continue
+        if not start <= enforcement_date <= through:
+            continue
+        revision_id = str(row.get("law_revision_id", "")).strip()
+        if revision_id:
+            by_date.setdefault(enforcement_date, []).append(revision_id)
+
+    return tuple(
+        JapanEgovRevision(
+            law_id=law_id,
+            enforcement_date=enforcement_date,
+            revision_ids=tuple(sorted(revision_ids)),
+        )
+        for enforcement_date, revision_ids in sorted(by_date.items())
+    )
+
+
+def parse_egov_snapshot(
+    payload: Mapping[str, Any],
+    *,
+    law: JapanEgovLaw,
+    version: str,
+    as_of: date,
+    source_path: str,
+    source_sha256: str,
+) -> tuple[tuple[ProvisionRecord, ...], tuple[SourceInventoryItem, ...]]:
+    """Convert one retained e-Gov law snapshot into article provisions."""
+
+    law_info = _mapping(payload.get("law_info"), "law_info")
+    revision_info = _mapping(payload.get("revision_info"), "revision_info")
+    law_tree = _mapping(payload.get("law_full_text"), "law_full_text")
+    response_law_id = str(law_info.get("law_id", ""))
+    if response_law_id != law.law_id:
+        raise ValueError(
+            f"e-Gov response law_id {response_law_id!r} does not match {law.law_id!r}"
+        )
+
+    base = (
+        f"{law.jurisdiction}/{law.document_class}/e-gov/"
+        f"{law.citation_law_id}/as-of/{as_of.isoformat()}"
+    )
+    source_url = f"{EGOV_API_BASE}/law_data/{law.law_id}?asof={as_of.isoformat()}"
+    law_number = str(law_info.get("law_num", ""))
+    amendment_number = str(revision_info.get("amendment_law_num", ""))
+    date_metadata = {
+        "promulgation_date": law_info.get("promulgation_date"),
+        "amendment_promulgate_date": revision_info.get("amendment_promulgate_date"),
+        "amendment_enforcement_date": revision_info.get("amendment_enforcement_date"),
+        "law_number_era_year": _era_year_mapping(law_number),
+        "amendment_law_number_era_year": _era_year_mapping(amendment_number),
+    }
+    title = str(revision_info.get("law_title") or law.title or law_number)
+    common_identifiers = {
+        "e-gov:law-id": law.law_id,
+        "e-gov:law-revision-id": str(revision_info.get("law_revision_id", "")),
+    }
+    document = ProvisionRecord(
+        id=deterministic_provision_id(base),
+        jurisdiction=law.jurisdiction,
+        document_class=law.document_class,
+        citation_path=base,
+        heading=title,
+        citation_label=law_number,
+        body=title,
+        version=version,
+        source_url=source_url,
+        source_path=source_path,
+        source_id=law.law_id,
+        source_format=EGOV_SOURCE_FORMAT,
+        source_document_id=law.law_id,
+        source_as_of=as_of.isoformat(),
+        expression_date=as_of.isoformat(),
+        level=0,
+        ordinal=0,
+        kind="document",
+        language="ja",
+        legal_identifier=law_number,
+        identifiers=common_identifiers,
+        metadata={
+            "authority": EGOV_SOURCE_AUTHORITY,
+            "source_sha256": source_sha256,
+            "dates": date_metadata,
+        },
+    )
+    records = [document]
+
+    article_groups: list[tuple[str, list[Mapping[str, Any]]]] = [
+        ("article", list(_articles_outside_supplements(law_tree)))
+    ]
+    for index, supplement in enumerate(_nodes_with_tag(law_tree, "SupplProvision"), start=1):
+        article_groups.append(
+            (f"supplementary/{index}/article", list(_nodes_with_tag(supplement, "Article")))
+        )
+
+    ordinal = 1
+    seen_paths: dict[str, int] = {}
+    for prefix, articles in article_groups:
+        for article in articles:
+            number = str(_mapping(article.get("attr"), "Article.attr").get("Num", "")).strip()
+            if not number:
+                raise ValueError("e-Gov Article is missing attr.Num")
+            slug = _article_slug(number)
+            path = f"{base}/{prefix}/{slug}"
+            seen_paths[path] = seen_paths.get(path, 0) + 1
+            if seen_paths[path] > 1:
+                path = f"{path}-{seen_paths[path]}"
+            heading = _first_tag_text(article, "ArticleCaption") or _first_tag_text(
+                article, "ArticleTitle"
+            )
+            body = _render_article(article)
+            records.append(
+                ProvisionRecord(
+                    id=deterministic_provision_id(path),
+                    jurisdiction=law.jurisdiction,
+                    document_class=law.document_class,
+                    citation_path=path,
+                    heading=heading,
+                    citation_label=_first_tag_text(article, "ArticleTitle") or number,
+                    body=body,
+                    version=version,
+                    source_url=source_url,
+                    source_path=source_path,
+                    source_id=law.law_id,
+                    source_format=EGOV_SOURCE_FORMAT,
+                    source_document_id=law.law_id,
+                    source_as_of=as_of.isoformat(),
+                    expression_date=as_of.isoformat(),
+                    parent_citation_path=base,
+                    parent_id=document.id,
+                    level=1,
+                    ordinal=ordinal,
+                    kind="article",
+                    language="ja",
+                    legal_identifier=f"{law_number} 第{number}条",
+                    identifiers=common_identifiers,
+                    metadata={
+                        "authority": EGOV_SOURCE_AUTHORITY,
+                        "source_sha256": source_sha256,
+                        "article_num": number,
+                        "dates": date_metadata,
+                    },
+                )
+            )
+            ordinal += 1
+
+    inventory = tuple(
+        SourceInventoryItem(
+            citation_path=record.citation_path,
+            source_url=source_url,
+            source_path=source_path,
+            source_format=EGOV_SOURCE_FORMAT,
+            sha256=source_sha256,
+            metadata={"law_id": law.law_id, "as_of": as_of.isoformat()},
+        )
+        for record in records
+    )
+    return tuple(records), inventory
+
+
+def extract_japan_egov(
+    store: CorpusArtifactStore,
+    *,
+    version: str,
+    laws: Sequence[JapanEgovLaw],
+    start: date = date(2017, 4, 1),
+    through: date,
+    transport: Callable[[str], bytes] | None = None,
+) -> JapanEgovExtractReport:
+    """Fetch, retain, normalize, and cover Japanese e-Gov law snapshots."""
+
+    if not laws:
+        raise ValueError("at least one Japanese e-Gov law is required")
+    if through < start:
+        raise ValueError("through date must not precede the April 1, 2017 start")
+    fetch = transport or _request_bytes
+    records: list[ProvisionRecord] = []
+    inventory: list[SourceInventoryItem] = []
+    source_paths: list[Path] = []
+    snapshot_count = 0
+
+    for law in laws:
+        revisions_url = f"{EGOV_API_BASE}/law_revisions/{law.law_id}"
+        revisions_payload = json.loads(fetch(revisions_url))
+        revisions = select_revision_dates(revisions_payload, start=start, through=through)
+        for revision in revisions:
+            as_of = revision.enforcement_date
+            source_url = f"{EGOV_API_BASE}/law_data/{law.law_id}?asof={as_of.isoformat()}"
+            source_bytes = fetch(source_url)
+            source_sha = sha256_bytes(source_bytes)
+            source_file = store.source_path(
+                law.jurisdiction,
+                law.document_class,
+                version,
+                f"{law.citation_law_id}/{as_of.isoformat()}.json",
+            )
+            store.write_bytes(source_file, source_bytes)
+            source_paths.append(source_file)
+            source_key = str(source_file.relative_to(store.root))
+            snapshot_records, snapshot_inventory = parse_egov_snapshot(
+                json.loads(source_bytes),
+                law=law,
+                version=version,
+                as_of=as_of,
+                source_path=source_key,
+                source_sha256=source_sha,
+            )
+            records.extend(snapshot_records)
+            inventory.extend(snapshot_inventory)
+            snapshot_count += 1
+
+    document_classes = {law.document_class for law in laws}
+    jurisdictions = {law.jurisdiction for law in laws}
+    if document_classes != {DocumentClass.STATUTE.value} or jurisdictions != {"jp"}:
+        raise ValueError("the initial Japan release must be one jp/statute scope")
+    inventory_path = store.inventory_path("jp", DocumentClass.STATUTE, version)
+    provisions_path = store.provisions_path("jp", DocumentClass.STATUTE, version)
+    coverage_path = store.coverage_path("jp", DocumentClass.STATUTE, version)
+    store.write_inventory(inventory_path, inventory)
+    store.write_provisions(provisions_path, records)
+    coverage = compare_provision_coverage(
+        tuple(inventory),
+        tuple(records),
+        "jp",
+        DocumentClass.STATUTE.value,
+        version,
+    )
+    store.write_json(coverage_path, coverage.to_mapping())
+    if not coverage.complete:
+        raise ValueError("Japan e-Gov extraction produced incomplete coverage")
+    return JapanEgovExtractReport(
+        version=version,
+        law_count=len(laws),
+        snapshot_count=snapshot_count,
+        provisions_written=len(records),
+        inventory_path=inventory_path,
+        provisions_path=provisions_path,
+        coverage_path=coverage_path,
+        coverage=coverage,
+        source_paths=tuple(source_paths),
+    )
+
+
+def _request_bytes(url: str) -> bytes:
+    response = requests.get(url, headers=EGOV_HEADERS, timeout=120)
+    response.raise_for_status()
+    return response.content
+
+
+def _mapping(value: Any, name: str) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
+        raise ValueError(f"e-Gov response is missing {name}")
+    return value
+
+
+def _nodes_with_tag(node: Any, tag: str) -> Iterator[Mapping[str, Any]]:
+    if isinstance(node, Mapping):
+        if node.get("tag") == tag:
+            yield node
+        for child in node.get("children", []):
+            yield from _nodes_with_tag(child, tag)
+    elif isinstance(node, list):
+        for child in node:
+            yield from _nodes_with_tag(child, tag)
+
+
+def _articles_outside_supplements(node: Any) -> Iterator[Mapping[str, Any]]:
+    if isinstance(node, Mapping):
+        if node.get("tag") == "SupplProvision":
+            return
+        if node.get("tag") == "Article":
+            yield node
+            return
+        for child in node.get("children", []):
+            yield from _articles_outside_supplements(child)
+    elif isinstance(node, list):
+        for child in node:
+            yield from _articles_outside_supplements(child)
+
+
+def _leaf_text(node: Any) -> str:
+    if isinstance(node, str):
+        return node
+    if isinstance(node, Mapping):
+        return "".join(_leaf_text(child) for child in node.get("children", []))
+    if isinstance(node, list):
+        return "".join(_leaf_text(child) for child in node)
+    return ""
+
+
+def _render_article(article: Mapping[str, Any]) -> str:
+    lines = [
+        text.strip()
+        for text in (_leaf_text(child) for child in article.get("children", []))
+        if text.strip()
+    ]
+    return "\n".join(lines)
+
+
+def _first_tag_text(node: Mapping[str, Any], tag: str) -> str | None:
+    found = next(_nodes_with_tag(node, tag), None)
+    if found is None:
+        return None
+    text = _leaf_text(found).strip()
+    return text or None
+
+
+def _article_slug(number: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", number.lower().replace("_", "-")).strip("-")
+    if not slug:
+        raise ValueError(f"unsafe e-Gov article number: {number!r}")
+    return slug
+
+
+def _era_year_mapping(law_number: str) -> dict[str, Any] | None:
+    normalized = normalize_era_year_in_law_number(law_number)
+    return normalized.to_mapping() if normalized else None
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the adapter without modifying the shared corpus CLI."""
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--base", default="data/corpus")
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--start", default="2017-04-01")
+    parser.add_argument("--through", required=True)
+    args = parser.parse_args(argv)
+    report = extract_japan_egov(
+        CorpusArtifactStore(args.base),
+        version=args.version,
+        laws=load_japan_egov_laws(args.manifest),
+        start=date.fromisoformat(args.start),
+        through=date.fromisoformat(args.through),
+    )
+    print(
+        json.dumps(
+            {
+                "version": report.version,
+                "law_count": report.law_count,
+                "snapshot_count": report.snapshot_count,
+                "provisions_written": report.provisions_written,
+                "coverage_complete": report.coverage.complete,
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
