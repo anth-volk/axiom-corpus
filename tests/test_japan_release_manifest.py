@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASE = ROOT / "manifests/releases/jp-wave1-2017-04-01-v0.2.0.experimental.json"
+RELEASE = ROOT / "manifests/experimental-releases/jp-wave1-2017-04-01-v0.2.0.json"
 
 
 def test_japan_experimental_release_is_explicitly_unsigned_and_complete():

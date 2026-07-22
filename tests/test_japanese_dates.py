@@ -70,3 +70,34 @@ def test_law_number_era_year_is_normalized_without_rewriting_literal():
 def test_pre_gregorian_date_requires_verified_conversion():
     with pytest.raises(JapaneseDateError, match="predates"):
         normalize_japanese_date("明治元年")
+
+
+@pytest.mark.parametrize(
+    "source,message",
+    [
+        ("", "unsupported"),
+        ("令和一年十三月", "invalid month"),
+        ("令和一年二月三十日", "invalid date"),
+    ],
+)
+def test_invalid_japanese_dates_fail_closed(source, message):
+    with pytest.raises(JapaneseDateError, match=message):
+        normalize_japanese_date(source)
+
+
+def test_month_precision_and_missing_law_year_prefix():
+    value = normalize_japanese_date("平成二十九年四月")
+    assert value.precision == "month"
+    assert value.normalized_start.isoformat() == "2017-04-01"
+    assert value.normalized_end.isoformat() == "2017-04-30"
+    assert normalize_era_year_in_law_number("法律第三十三号") is None
+
+
+@pytest.mark.parametrize("source", ["", "甲"])
+def test_invalid_japanese_numerals_fail_closed(source):
+    with pytest.raises(JapaneseDateError):
+        japanese_number(source)
+
+
+def test_zero_is_a_valid_standalone_japanese_numeral():
+    assert japanese_number("零") == 0

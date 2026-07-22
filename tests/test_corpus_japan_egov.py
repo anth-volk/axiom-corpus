@@ -2,12 +2,24 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from types import SimpleNamespace
 
+import pytest
+import yaml
+
+import axiom_corpus.corpus.japan_egov as japan_egov
 from axiom_corpus.corpus.artifacts import CorpusArtifactStore
 from axiom_corpus.corpus.japan_egov import (
     EGOV_API_BASE,
     JapanEgovLaw,
+    _article_slug,
+    _first_tag_text,
+    _leaf_text,
+    _mapping,
+    _request_bytes,
     extract_japan_egov,
+    load_japan_egov_laws,
+    main,
     parse_egov_snapshot,
     select_revision_dates,
 )
@@ -156,3 +168,140 @@ def test_extract_retains_json_and_writes_complete_coverage(tmp_path):
     assert all(path.exists() for path in report.source_paths)
     coverage = json.loads(report.coverage_path.read_text())
     assert coverage["source_count"] == coverage["provision_count"] == 6
+
+
+def test_manifest_loader_accepts_defaults_and_rejects_bad_shapes(tmp_path):
+    manifest = tmp_path / "jp.yaml"
+    manifest.write_text(
+        yaml.safe_dump({"documents": [{"law_id": LAW_ID, "title": "所得税法"}]}),
+        encoding="utf-8",
+    )
+    assert load_japan_egov_laws(manifest) == (JapanEgovLaw(LAW_ID, title="所得税法"),)
+
+    for payload, message in [
+        ({}, "documents list"),
+        ({"documents": ["bad"]}, "must be a mapping"),
+        ({"documents": []}, "select at least one law"),
+        ({"documents": [{"law_id": LAW_ID}, {"law_id": LAW_ID}]}, "duplicate"),
+    ]:
+        manifest.write_text(yaml.safe_dump(payload), encoding="utf-8")
+        with pytest.raises(ValueError, match=message):
+            load_japan_egov_laws(manifest)
+
+
+@pytest.mark.parametrize(
+    "payload,message",
+    [
+        ({}, "law_info"),
+        ({"law_info": {}, "revisions": []}, "law_id"),
+        ({"law_info": {"law_id": LAW_ID}}, "revisions"),
+    ],
+)
+def test_revision_selector_rejects_missing_contract_fields(payload, message):
+    with pytest.raises(ValueError, match=message):
+        select_revision_dates(payload, start=date(2017, 4, 1), through=date(2017, 4, 1))
+
+
+def test_revision_selector_ignores_malformed_rows():
+    payload = {
+        "law_info": {"law_id": LAW_ID},
+        "revisions": [None, {}, {"amendment_enforcement_date": "not-a-date"}],
+    }
+    selected = select_revision_dates(
+        payload, start=date(2017, 4, 1), through=date(2017, 4, 1)
+    )
+    assert selected[0].revision_ids == ()
+
+
+def test_snapshot_rejects_wrong_law_id_and_missing_article_number():
+    wrong = _snapshot("2017-04-01")
+    wrong["law_info"]["law_id"] = "wrong"
+    with pytest.raises(ValueError, match="does not match"):
+        parse_egov_snapshot(
+            wrong,
+            law=JapanEgovLaw(LAW_ID),
+            version="test",
+            as_of=date(2017, 4, 1),
+            source_path="source.json",
+            source_sha256="a" * 64,
+        )
+
+    missing = _snapshot("2017-04-01")
+    article = missing["law_full_text"]["children"][0]["children"][0]
+    article["attr"] = {}
+    with pytest.raises(ValueError, match="attr.Num"):
+        parse_egov_snapshot(
+            missing,
+            law=JapanEgovLaw(LAW_ID),
+            version="test",
+            as_of=date(2017, 4, 1),
+            source_path="source.json",
+            source_sha256="a" * 64,
+        )
+
+
+def test_duplicate_main_article_numbers_get_stable_suffixes():
+    snapshot = _snapshot("2017-04-01")
+    law_body = snapshot["law_full_text"]["children"][0]
+    law_body["children"].insert(1, _article("89", "（再掲）", "再掲本文"))
+    records, _ = parse_egov_snapshot(
+        snapshot,
+        law=JapanEgovLaw(LAW_ID),
+        version="test",
+        as_of=date(2017, 4, 1),
+        source_path="source.json",
+        source_sha256="a" * 64,
+    )
+    assert any(record.citation_path.endswith("/article/89-2") for record in records)
+
+
+def test_adapter_fail_closed_helpers_and_http_transport(monkeypatch):
+    with pytest.raises(ValueError, match="at least one"):
+        extract_japan_egov(
+            CorpusArtifactStore("/tmp/unused-jp-corpus"),
+            version="test",
+            laws=(),
+            through=date(2017, 4, 1),
+        )
+    with pytest.raises(ValueError, match="must not precede"):
+        extract_japan_egov(
+            CorpusArtifactStore("/tmp/unused-jp-corpus"),
+            version="test",
+            laws=(JapanEgovLaw(LAW_ID),),
+            through=date(2017, 3, 31),
+        )
+    with pytest.raises(ValueError, match="missing test"):
+        _mapping(None, "test")
+    with pytest.raises(ValueError, match="unsafe"):
+        _article_slug("条")
+    assert _first_tag_text({"tag": "Law", "children": []}, "Article") is None
+    assert _leaf_text(["a", {"children": ["b"]}, 3]) == "ab"
+
+    response = SimpleNamespace(content=b"official", raise_for_status=lambda: None)
+    monkeypatch.setattr(japan_egov.requests, "get", lambda *args, **kwargs: response)
+    assert _request_bytes("https://example.test") == b"official"
+
+
+def test_main_prints_machine_readable_summary(monkeypatch, capsys, tmp_path):
+    report = SimpleNamespace(
+        version="jp-test",
+        law_count=1,
+        snapshot_count=1,
+        provisions_written=2,
+        coverage=SimpleNamespace(complete=True),
+    )
+    monkeypatch.setattr(japan_egov, "load_japan_egov_laws", lambda path: (JapanEgovLaw(LAW_ID),))
+    monkeypatch.setattr(japan_egov, "extract_japan_egov", lambda *args, **kwargs: report)
+    assert main(
+        [
+            "--manifest",
+            str(tmp_path / "manifest.yaml"),
+            "--base",
+            str(tmp_path),
+            "--version",
+            "jp-test",
+            "--through",
+            "2017-04-01",
+        ]
+    ) == 0
+    assert json.loads(capsys.readouterr().out)["coverage_complete"] is True
