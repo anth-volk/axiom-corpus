@@ -26,6 +26,8 @@ documents:
     language: ja
     source_as_of: '2026-07-22'
     expression_date: '2017-04-01'
+    extraction:
+      segmentation: single_block
     metadata:
       primary_source: true
       source_authority: Ministry of Health, Labour and Welfare

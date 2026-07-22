@@ -12,10 +12,12 @@ from axiom_corpus.corpus.artifacts import CorpusArtifactStore
 from axiom_corpus.corpus.japan_egov import (
     EGOV_API_BASE,
     JapanEgovLaw,
+    _appendix_table_slug,
     _article_slug,
     _first_tag_text,
     _leaf_text,
     _mapping,
+    _render_appendix_table,
     _request_bytes,
     extract_japan_egov,
     load_japan_egov_laws,
@@ -40,6 +42,55 @@ def _article(number: str, caption: str, sentence: str) -> dict:
                 "children": [
                     {"tag": "ParagraphSentence", "attr": {}, "children": [sentence]}
                 ],
+            },
+        ],
+    }
+
+
+def _appendix_table(title: str = "別表第五") -> dict:
+    return {
+        "tag": "AppdxTable",
+        "attr": {},
+        "children": [
+            {"tag": "AppdxTableTitle", "attr": {}, "children": [title]},
+            {
+                "tag": "RelatedArticleNum",
+                "attr": {},
+                "children": ["（第二十八条関係）"],
+            },
+            {
+                "tag": "TableStruct",
+                "attr": {},
+                "children": [
+                    {"tag": "TableStructTitle", "attr": {}, "children": ["（一）"]},
+                    {
+                        "tag": "Table",
+                        "attr": {},
+                        "children": [
+                            {
+                                "tag": "TableRow",
+                                "attr": {},
+                                "children": [
+                                    {
+                                        "tag": "TableColumn",
+                                        "attr": {},
+                                        "children": ["６５１，０００円未満"],
+                                    },
+                                    {
+                                        "tag": "TableColumn",
+                                        "attr": {},
+                                        "children": ["０"],
+                                    },
+                                ],
+                            }
+                        ],
+                    },
+                ],
+            },
+            {
+                "tag": "Remarks",
+                "attr": {},
+                "children": ["（備考）一円未満の端数は切り捨てる。"],
             },
         ],
     }
@@ -76,6 +127,7 @@ def _snapshot(as_of: str) -> dict:
                                 _article("89", "（経過措置）", "必要な経過措置は政令で定める")
                             ],
                         },
+                        _appendix_table(),
                     ],
                 }
             ],
@@ -123,13 +175,23 @@ def test_parse_snapshot_separates_main_and_supplementary_articles():
     assert base in paths
     assert f"{base}/article/89" in paths
     assert f"{base}/supplementary/1/article/89" in paths
-    assert len(records) == len(inventory) == 3
+    assert f"{base}/appendix-table/5" in paths
+    assert len(records) == len(inventory) == 4
     main = next(record for record in records if record.citation_path.endswith("/article/89"))
     assert "百九十五万円以下" in main.body
     assert main.language == "ja"
     assert main.metadata["dates"]["law_number_era_year"]["normalized_start"] == (
         "1965-01-01"
     )
+    appendix = next(record for record in records if record.kind == "appendix-table")
+    assert appendix.body.splitlines() == [
+        "別表第五",
+        "（第二十八条関係）",
+        "（一）",
+        "６５１，０００円未満 | ０",
+        "（備考）一円未満の端数は切り捨てる。",
+    ]
+    assert appendix.metadata["appendix_table_index"] == 1
 
 
 def test_extract_retains_json_and_writes_complete_coverage(tmp_path):
@@ -162,12 +224,12 @@ def test_extract_retains_json_and_writes_complete_coverage(tmp_path):
 
     assert report.law_count == 1
     assert report.snapshot_count == 2
-    assert report.provisions_written == 6
+    assert report.provisions_written == 8
     assert report.coverage.complete
     assert len(report.source_paths) == 2
     assert all(path.exists() for path in report.source_paths)
     coverage = json.loads(report.coverage_path.read_text())
-    assert coverage["source_count"] == coverage["provision_count"] == 6
+    assert coverage["source_count"] == coverage["provision_count"] == 8
 
 
 def test_manifest_loader_accepts_defaults_and_rejects_bad_shapes(tmp_path):
@@ -253,6 +315,46 @@ def test_duplicate_main_article_numbers_get_stable_suffixes():
         source_sha256="a" * 64,
     )
     assert any(record.citation_path.endswith("/article/89-2") for record in records)
+
+
+def test_appendix_table_slugs_and_duplicate_titles_are_stable():
+    snapshot = _snapshot("2017-04-01")
+    law_body = snapshot["law_full_text"]["children"][0]
+    law_body["children"].extend([_appendix_table(), _appendix_table("別表（附則関係）")])
+    records, _ = parse_egov_snapshot(
+        snapshot,
+        law=JapanEgovLaw(LAW_ID),
+        version="test",
+        as_of=date(2017, 4, 1),
+        source_path="source.json",
+        source_sha256="a" * 64,
+    )
+    paths = {record.citation_path for record in records}
+    assert any(path.endswith("/appendix-table/5-2") for path in paths)
+    assert any(path.endswith("/appendix-table/unnumbered-3") for path in paths)
+    assert _appendix_table_slug("別表第１２", index=99) == "12"
+    assert _appendix_table_slug("別表（第四十三条関係）", index=2) == "unnumbered-2"
+
+
+def test_appendix_table_renderer_skips_empty_cells_and_optional_labels():
+    table = {
+        "tag": "AppdxTable",
+        "children": [
+            {
+                "tag": "TableStruct",
+                "children": [
+                    {
+                        "tag": "TableRow",
+                        "children": [
+                            {"tag": "TableColumn", "children": []},
+                            {"tag": "TableColumn", "children": ["金額"]},
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    assert _render_appendix_table(table) == " | 金額"
 
 
 def test_adapter_fail_closed_helpers_and_http_transport(monkeypatch):

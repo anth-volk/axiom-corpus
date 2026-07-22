@@ -1,8 +1,9 @@
 """Japanese e-Gov Law API v2 source-first corpus adapter.
 
-The adapter retains every JSON response byte-for-byte and emits one normalized
-provision per article. Snapshot identity includes the e-Gov law ID and the
-Gregorian as-of date; original Japanese era expressions remain in metadata.
+The adapter retains every JSON response byte-for-byte and emits normalized
+provisions for articles and statutory appendix tables. Snapshot identity
+includes the e-Gov law ID and the Gregorian as-of date; original Japanese era
+expressions remain in metadata.
 """
 
 from __future__ import annotations
@@ -21,7 +22,10 @@ import yaml
 
 from axiom_corpus.corpus.artifacts import CorpusArtifactStore, sha256_bytes
 from axiom_corpus.corpus.coverage import ProvisionCoverageReport, compare_provision_coverage
-from axiom_corpus.corpus.japanese_dates import normalize_era_year_in_law_number
+from axiom_corpus.corpus.japanese_dates import (
+    japanese_number,
+    normalize_era_year_in_law_number,
+)
 from axiom_corpus.corpus.models import DocumentClass, ProvisionRecord, SourceInventoryItem
 from axiom_corpus.corpus.supabase import deterministic_provision_id
 
@@ -154,7 +158,7 @@ def parse_egov_snapshot(
     source_path: str,
     source_sha256: str,
 ) -> tuple[tuple[ProvisionRecord, ...], tuple[SourceInventoryItem, ...]]:
-    """Convert one retained e-Gov law snapshot into article provisions."""
+    """Convert one retained e-Gov snapshot into articles and appendix tables."""
 
     law_info = _mapping(payload.get("law_info"), "law_info")
     revision_info = _mapping(payload.get("revision_info"), "revision_info")
@@ -272,6 +276,53 @@ def parse_egov_snapshot(
                 )
             )
             ordinal += 1
+
+    for index, appendix_table in enumerate(
+        _nodes_with_tag(law_tree, "AppdxTable"), start=1
+    ):
+        appendix_title = _first_tag_text(appendix_table, "AppdxTableTitle")
+        if not appendix_title:
+            raise ValueError("e-Gov AppdxTable is missing AppdxTableTitle")
+        slug = _appendix_table_slug(appendix_title, index=index)
+        path = f"{base}/appendix-table/{slug}"
+        seen_paths[path] = seen_paths.get(path, 0) + 1
+        if seen_paths[path] > 1:
+            path = f"{path}-{seen_paths[path]}"
+        records.append(
+            ProvisionRecord(
+                id=deterministic_provision_id(path),
+                jurisdiction=law.jurisdiction,
+                document_class=law.document_class,
+                citation_path=path,
+                heading=appendix_title,
+                citation_label=appendix_title,
+                body=_render_appendix_table(appendix_table),
+                version=version,
+                source_url=source_url,
+                source_path=source_path,
+                source_id=law.law_id,
+                source_format=EGOV_SOURCE_FORMAT,
+                source_document_id=law.law_id,
+                source_as_of=as_of.isoformat(),
+                expression_date=as_of.isoformat(),
+                parent_citation_path=base,
+                parent_id=document.id,
+                level=1,
+                ordinal=ordinal,
+                kind="appendix-table",
+                language="ja",
+                legal_identifier=f"{law_number} {appendix_title}",
+                identifiers=common_identifiers,
+                metadata={
+                    "authority": EGOV_SOURCE_AUTHORITY,
+                    "source_sha256": source_sha256,
+                    "appendix_table_title": appendix_title,
+                    "appendix_table_index": index,
+                    "dates": date_metadata,
+                },
+            )
+        )
+        ordinal += 1
 
     inventory = tuple(
         SourceInventoryItem(
@@ -426,6 +477,34 @@ def _render_article(article: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _render_appendix_table(appendix_table: Mapping[str, Any]) -> str:
+    """Render one e-Gov appendix table without losing row boundaries."""
+
+    lines: list[str] = []
+    title = _first_tag_text(appendix_table, "AppdxTableTitle")
+    related_articles = _first_tag_text(appendix_table, "RelatedArticleNum")
+    if title:
+        lines.append(title)
+    if related_articles:
+        lines.append(related_articles)
+    for table_struct in _nodes_with_tag(appendix_table, "TableStruct"):
+        structure_title = _first_tag_text(table_struct, "TableStructTitle")
+        if structure_title:
+            lines.append(structure_title)
+        for row in _nodes_with_tag(table_struct, "TableRow"):
+            cells = [
+                _leaf_text(column).strip()
+                for column in _nodes_with_tag(row, "TableColumn")
+            ]
+            if any(cells):
+                lines.append(" | ".join(cells))
+    for remarks in _nodes_with_tag(appendix_table, "Remarks"):
+        text = _leaf_text(remarks).strip()
+        if text:
+            lines.append(text)
+    return "\n".join(lines)
+
+
 def _first_tag_text(node: Mapping[str, Any], tag: str) -> str | None:
     found = next(_nodes_with_tag(node, tag), None)
     if found is None:
@@ -439,6 +518,15 @@ def _article_slug(number: str) -> str:
     if not slug:
         raise ValueError(f"unsafe e-Gov article number: {number!r}")
     return slug
+
+
+def _appendix_table_slug(title: str, *, index: int) -> str:
+    """Return a stable ASCII slug for a numbered or unnumbered appendix table."""
+
+    match = re.match(r"^別表第([0-9０-９〇零一二三四五六七八九十百千]+)", title.strip())
+    if match:
+        return str(japanese_number(match.group(1)))
+    return f"unnumbered-{index}"
 
 
 def _era_year_mapping(law_number: str) -> dict[str, Any] | None:
