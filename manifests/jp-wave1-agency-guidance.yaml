@@ -36,3 +36,33 @@ documents:
       original_date: 平成29年度
       normalized_period: 2017-04-01/2018-03-31
       supported_start: '2017-04-01'
+  - source_id: jp-nta-public-pension-tax-no-1600
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/nta/income-tax/public-pension/no-1600
+    title: No.1600 公的年金等の課税関係
+    source_url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1600.htm
+    source_format: html
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2025-04-01'
+    extraction:
+      html_content_selector: '#bodyArea'
+      html_drop_selectors:
+        - .contents-feedback
+      segmentation: anchor_range
+      html_start_selector: '#a-3'
+      citation_suffix: historical-public-pension-calculation
+      section_heading: 公的年金等に係る雑所得の計算方法（平成17年分から令和元年分までを含む）
+    metadata:
+      primary_source: true
+      source_authority: National Tax Agency
+      document_subtype: tax_answer_historical_calculation_guidance
+      program: National individual income tax
+      original_historical_period: 平成17年分から令和元年分まで
+      normalized_historical_start: 2005
+      normalized_historical_end: 2019
+      original_as_of: 令和7年4月1日
+      normalized_as_of: '2025-04-01'
+      validation_tax_year: 2017
+      supported_start: '2017-04-01'
