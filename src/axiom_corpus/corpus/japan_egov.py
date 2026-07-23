@@ -11,17 +11,19 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import requests
 import yaml
 
 from axiom_corpus.corpus.artifacts import CorpusArtifactStore, sha256_bytes
-from axiom_corpus.corpus.coverage import ProvisionCoverageReport, compare_provision_coverage
+from axiom_corpus.corpus.coverage import ProvisionCoverageReport
 from axiom_corpus.corpus.japanese_dates import (
     japanese_number,
     normalize_era_year_in_law_number,
@@ -122,7 +124,7 @@ def select_revision_dates(
     if not isinstance(raw_revisions, list):
         raise ValueError("e-Gov revision response is missing revisions")
 
-    by_date: dict[date, list[str]] = {start: []}
+    dated_revisions: list[tuple[date, str]] = []
     for row in raw_revisions:
         if not isinstance(row, Mapping):
             continue
@@ -133,10 +135,35 @@ def select_revision_dates(
             enforcement_date = date.fromisoformat(raw_date)
         except ValueError:
             continue
-        if not start <= enforcement_date <= through:
-            continue
         revision_id = str(row.get("law_revision_id", "")).strip()
-        if revision_id:
+        dated_revisions.append((enforcement_date, revision_id))
+
+    # A consolidated ``start`` snapshot is valid only when the law was already
+    # in force then.  This matters for Wave 1 regulations first enacted after
+    # 2017: e-Gov correctly returns 404 for an as-of date before their first
+    # enforcement.  Older fixtures and exceptional responses without a usable
+    # revision history fall back to the promulgation date, then to the historic
+    # baseline behavior.
+    first_enforcement = min(
+        (enforcement_date for enforcement_date, _ in dated_revisions),
+        default=None,
+    )
+    raw_promulgation = law_info.get("promulgation_date")
+    try:
+        promulgation = (
+            date.fromisoformat(raw_promulgation) if isinstance(raw_promulgation, str) else None
+        )
+    except ValueError:
+        promulgation = None
+    existed_at_start = (
+        first_enforcement <= start
+        if first_enforcement is not None
+        else promulgation is None or promulgation <= start
+    )
+
+    by_date: dict[date, list[str]] = {start: []} if existed_at_start else {}
+    for enforcement_date, revision_id in dated_revisions:
+        if start <= enforcement_date <= through and revision_id:
             by_date.setdefault(enforcement_date, []).append(revision_id)
 
     return tuple(
@@ -165,9 +192,7 @@ def parse_egov_snapshot(
     law_tree = _mapping(payload.get("law_full_text"), "law_full_text")
     response_law_id = str(law_info.get("law_id", ""))
     if response_law_id != law.law_id:
-        raise ValueError(
-            f"e-Gov response law_id {response_law_id!r} does not match {law.law_id!r}"
-        )
+        raise ValueError(f"e-Gov response law_id {response_law_id!r} does not match {law.law_id!r}")
 
     base = (
         f"{law.jurisdiction}/{law.document_class}/e-gov/"
@@ -277,9 +302,7 @@ def parse_egov_snapshot(
             )
             ordinal += 1
 
-    for index, appendix_table in enumerate(
-        _nodes_with_tag(law_tree, "AppdxTable"), start=1
-    ):
+    for index, appendix_table in enumerate(_nodes_with_tag(law_tree, "AppdxTable"), start=1):
         appendix_title = _first_tag_text(appendix_table, "AppdxTableTitle")
         if not appendix_title:
             raise ValueError("e-Gov AppdxTable is missing AppdxTableTitle")
@@ -353,57 +376,127 @@ def extract_japan_egov(
         raise ValueError("at least one Japanese e-Gov law is required")
     if through < start:
         raise ValueError("through date must not precede the April 1, 2017 start")
-    fetch = transport or _request_bytes
-    records: list[ProvisionRecord] = []
-    inventory: list[SourceInventoryItem] = []
-    source_paths: list[Path] = []
-    snapshot_count = 0
-
-    for law in laws:
-        revisions_url = f"{EGOV_API_BASE}/law_revisions/{law.law_id}"
-        revisions_payload = json.loads(fetch(revisions_url))
-        revisions = select_revision_dates(revisions_payload, start=start, through=through)
-        for revision in revisions:
-            as_of = revision.enforcement_date
-            source_url = f"{EGOV_API_BASE}/law_data/{law.law_id}?asof={as_of.isoformat()}"
-            source_bytes = fetch(source_url)
-            source_sha = sha256_bytes(source_bytes)
-            source_file = store.source_path(
-                law.jurisdiction,
-                law.document_class,
-                version,
-                f"{law.citation_law_id}/{as_of.isoformat()}.json",
-            )
-            store.write_bytes(source_file, source_bytes)
-            source_paths.append(source_file)
-            source_key = str(source_file.relative_to(store.root))
-            snapshot_records, snapshot_inventory = parse_egov_snapshot(
-                json.loads(source_bytes),
-                law=law,
-                version=version,
-                as_of=as_of,
-                source_path=source_key,
-                source_sha256=source_sha,
-            )
-            records.extend(snapshot_records)
-            inventory.extend(snapshot_inventory)
-            snapshot_count += 1
-
     document_classes = {law.document_class for law in laws}
     jurisdictions = {law.jurisdiction for law in laws}
-    if document_classes != {DocumentClass.STATUTE.value} or jurisdictions != {"jp"}:
-        raise ValueError("the initial Japan release must be one jp/statute scope")
-    inventory_path = store.inventory_path("jp", DocumentClass.STATUTE, version)
-    provisions_path = store.provisions_path("jp", DocumentClass.STATUTE, version)
-    coverage_path = store.coverage_path("jp", DocumentClass.STATUTE, version)
-    store.write_inventory(inventory_path, inventory)
-    store.write_provisions(provisions_path, records)
-    coverage = compare_provision_coverage(
-        tuple(inventory),
-        tuple(records),
-        "jp",
-        DocumentClass.STATUTE.value,
-        version,
+    if len(document_classes) != 1 or jurisdictions != {"jp"}:
+        raise ValueError("a Japan e-Gov run must contain one jp document class")
+    document_class = next(iter(document_classes))
+    try:
+        normalized_document_class = DocumentClass(document_class)
+    except ValueError as exc:
+        raise ValueError(f"unsupported Japan e-Gov document class: {document_class!r}") from exc
+    fetch = transport or _request_bytes
+    source_paths: list[Path] = []
+    snapshot_count = 0
+    inventory_path = store.inventory_path("jp", normalized_document_class, version)
+    provisions_path = store.provisions_path("jp", normalized_document_class, version)
+    coverage_path = store.coverage_path("jp", normalized_document_class, version)
+    inventory_path.parent.mkdir(parents=True, exist_ok=True)
+    provisions_path.parent.mkdir(parents=True, exist_ok=True)
+    citation_paths: set[str] = set()
+    duplicate_citations: set[str] = set()
+    provision_count = 0
+    inventory_tmp: Path | None = None
+    provisions_tmp: Path | None = None
+    try:
+        with (
+            NamedTemporaryFile(
+                dir=inventory_path.parent,
+                mode="w",
+                encoding="utf-8",
+                delete=False,
+            ) as inventory_file,
+            NamedTemporaryFile(
+                dir=provisions_path.parent,
+                mode="w",
+                encoding="utf-8",
+                delete=False,
+            ) as provisions_file,
+        ):
+            inventory_tmp = Path(inventory_file.name)
+            provisions_tmp = Path(provisions_file.name)
+            inventory_file.write('{"items":[')
+            first_inventory_item = True
+
+            for law in laws:
+                revisions_url = f"{EGOV_API_BASE}/law_revisions/{law.law_id}"
+                revisions_payload = json.loads(fetch(revisions_url))
+                revisions = select_revision_dates(
+                    revisions_payload,
+                    start=start,
+                    through=through,
+                )
+                for revision in revisions:
+                    as_of = revision.enforcement_date
+                    source_file = store.source_path(
+                        law.jurisdiction,
+                        law.document_class,
+                        version,
+                        f"{law.citation_law_id}/{as_of.isoformat()}.json",
+                    )
+                    if source_file.is_file():
+                        source_bytes = source_file.read_bytes()
+                    else:
+                        source_url = (
+                            f"{EGOV_API_BASE}/law_data/{law.law_id}?asof={as_of.isoformat()}"
+                        )
+                        source_bytes = fetch(source_url)
+                        store.write_bytes(source_file, source_bytes)
+                    source_sha = sha256_bytes(source_bytes)
+                    source_paths.append(source_file)
+                    source_key = str(source_file.relative_to(store.root))
+                    snapshot_records, snapshot_inventory = parse_egov_snapshot(
+                        json.loads(source_bytes),
+                        law=law,
+                        version=version,
+                        as_of=as_of,
+                        source_path=source_key,
+                        source_sha256=source_sha,
+                    )
+                    if len(snapshot_records) != len(snapshot_inventory):
+                        raise ValueError("Japan e-Gov snapshot inventory/provision count mismatch")
+                    for record, item in zip(
+                        snapshot_records,
+                        snapshot_inventory,
+                        strict=True,
+                    ):
+                        if record.citation_path != item.citation_path:
+                            raise ValueError(
+                                "Japan e-Gov snapshot inventory/provision citation mismatch"
+                            )
+                        if record.citation_path in citation_paths:
+                            duplicate_citations.add(record.citation_path)
+                        citation_paths.add(record.citation_path)
+                        provisions_file.write(
+                            json.dumps(record.to_mapping(), sort_keys=True) + "\n"
+                        )
+                        if not first_inventory_item:
+                            inventory_file.write(",")
+                        inventory_file.write(json.dumps(item.to_mapping(), sort_keys=True))
+                        first_inventory_item = False
+                        provision_count += 1
+                    snapshot_count += 1
+            inventory_file.write("]}\n")
+        inventory_tmp.replace(inventory_path)
+        provisions_tmp.replace(provisions_path)
+    except BaseException:
+        for tmp_path in (inventory_tmp, provisions_tmp):
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
+        raise
+
+    duplicates = tuple(sorted(duplicate_citations))
+    coverage = ProvisionCoverageReport(
+        jurisdiction="jp",
+        document_class=normalized_document_class.value,
+        version=version,
+        source_count=provision_count,
+        provision_count=provision_count,
+        matched_count=len(citation_paths),
+        missing_from_provisions=(),
+        extra_provisions=(),
+        duplicate_source_citations=duplicates,
+        duplicate_provision_citations=duplicates,
     )
     store.write_json(coverage_path, coverage.to_mapping())
     if not coverage.complete:
@@ -412,7 +505,7 @@ def extract_japan_egov(
         version=version,
         law_count=len(laws),
         snapshot_count=snapshot_count,
-        provisions_written=len(records),
+        provisions_written=provision_count,
         inventory_path=inventory_path,
         provisions_path=provisions_path,
         coverage_path=coverage_path,
@@ -422,9 +515,19 @@ def extract_japan_egov(
 
 
 def _request_bytes(url: str) -> bytes:
-    response = requests.get(url, headers=EGOV_HEADERS, timeout=120)
-    response.raise_for_status()
-    return response.content
+    """Fetch an e-Gov response, retrying transient transport/server failures."""
+
+    attempts = 5
+    for attempt in range(attempts):
+        try:
+            response = requests.get(url, headers=EGOV_HEADERS, timeout=120)
+            response.raise_for_status()
+            return response.content
+        except requests.RequestException:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(2**attempt)
+    raise AssertionError("unreachable")
 
 
 def _mapping(value: Any, name: str) -> Mapping[str, Any]:
@@ -492,10 +595,7 @@ def _render_appendix_table(appendix_table: Mapping[str, Any]) -> str:
         if structure_title:
             lines.append(structure_title)
         for row in _nodes_with_tag(table_struct, "TableRow"):
-            cells = [
-                _leaf_text(column).strip()
-                for column in _nodes_with_tag(row, "TableColumn")
-            ]
+            cells = [_leaf_text(column).strip() for column in _nodes_with_tag(row, "TableColumn")]
             if any(cells):
                 lines.append(" | ".join(cells))
     for remarks in _nodes_with_tag(appendix_table, "Remarks"):

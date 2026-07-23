@@ -16,6 +16,24 @@ documents:
       program: National Pension
       original_calendar: Japanese fiscal year
       supported_start: '2017-04-01'
+  - source_id: jp-jps-employees-pension-contribution-calculation
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/jps/employees-pension/contribution-calculation
+    title: 保険料の計算方法について
+    source_url: https://www.nenkin.go.jp/service/kounen/hokenryo/nofu/20121026.html
+    source_format: html
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2017-04-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: Japan Pension Service
+      document_subtype: contribution_calculation_guidance
+      program: Employees Pension Insurance
+      supported_start: '2017-04-01'
   - source_id: jp-mhlw-employment-insurance-rates-fy2017
     jurisdiction: jp
     document_class: guidance
@@ -36,6 +54,156 @@ documents:
       original_date: 平成29年度
       normalized_period: 2017-04-01/2018-03-31
       supported_start: '2017-04-01'
+  - source_id: jp-mhlw-employment-insurance-rates-fy2019
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/mhlw/employment-insurance/rates/fy2019
+    title: 平成31年度の雇用保険料率について
+    source_url: https://jsite.mhlw.go.jp/kumamoto-roudoukyoku/content/contents/000399575.pdf
+    source_format: pdf
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2019-04-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: Ministry of Health, Labour and Welfare
+      document_subtype: annual_contribution_rate_notice
+      program: Employment Insurance
+      original_date: 平成31年度
+      normalized_period: 2019-04-01/2020-03-31
+  - source_id: jp-mhlw-employment-insurance-rates-fy2021
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/mhlw/employment-insurance/rates/fy2021
+    title: 令和3年度の雇用保険料率について
+    source_url: https://www.mhlw.go.jp/content/000739455.pdf
+    source_format: pdf
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2021-04-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: Ministry of Health, Labour and Welfare
+      document_subtype: annual_contribution_rate_notice
+      program: Employment Insurance
+      original_date: 令和3年度
+      normalized_period: 2021-04-01/2022-03-31
+  - source_id: jp-mhlw-employment-insurance-rates-fy2022
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/mhlw/employment-insurance/rates/fy2022
+    title: 令和4年度雇用保険料率のご案内
+    source_url: https://www.mhlw.go.jp/content/000921550.pdf
+    source_format: pdf
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2022-04-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: Ministry of Health, Labour and Welfare
+      document_subtype: annual_contribution_rate_notice
+      program: Employment Insurance
+      original_date: 令和4年度
+      normalized_period: 2022-04-01/2023-03-31
+  - source_id: jp-mhlw-employment-insurance-rates-fy2023
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/mhlw/employment-insurance/rates/fy2023
+    title: 令和5年度雇用保険料率のご案内
+    source_url: https://www.mhlw.go.jp/content/001050206.pdf
+    source_format: pdf
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2023-04-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: Ministry of Health, Labour and Welfare
+      document_subtype: annual_contribution_rate_notice
+      program: Employment Insurance
+      original_date: 令和5年度
+      normalized_period: 2023-04-01/2024-03-31
+  - source_id: jp-mhlw-employment-insurance-rates-fy2024
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/mhlw/employment-insurance/rates/fy2024
+    title: 令和6年度の雇用保険料率について
+    source_url: https://www.mhlw.go.jp/content/001211914.pdf
+    source_format: pdf
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2024-04-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: Ministry of Health, Labour and Welfare
+      document_subtype: annual_contribution_rate_notice
+      program: Employment Insurance
+      original_date: 令和6年度
+      normalized_period: 2024-04-01/2025-03-31
+  - source_id: jp-mhlw-employment-insurance-rates-fy2025
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/mhlw/employment-insurance/rates/fy2025
+    title: 令和7年度雇用保険料率のご案内
+    source_url: https://www.mhlw.go.jp/content/001401966.pdf
+    source_format: pdf
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2025-04-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: Ministry of Health, Labour and Welfare
+      document_subtype: annual_contribution_rate_notice
+      program: Employment Insurance
+      original_date: 令和7年度
+      normalized_period: 2025-04-01/2026-03-31
+  - source_id: jp-mhlw-employment-insurance-rates-fy2026
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/mhlw/employment-insurance/rates/fy2026
+    title: 令和8年度雇用保険料率のご案内
+    source_url: https://www.mhlw.go.jp/content/001692566.pdf
+    source_format: pdf
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2026-04-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: Ministry of Health, Labour and Welfare
+      document_subtype: annual_contribution_rate_notice
+      program: Employment Insurance
+      original_date: 令和8年度
+      normalized_period: 2026-04-01/2027-03-31
+  - source_id: jp-mhlw-employment-insurance-rounding
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/mhlw/employment-insurance/rounding
+    title: 雇用保険の被保険者負担額と端数処理について
+    source_url: https://www.mhlw.go.jp/www2/topics/seido/daijin/hoken/980916_3.htm
+    source_format: html
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2017-04-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: Ministry of Health, Labour and Welfare
+      document_subtype: contribution_collection_guidance
+      program: Employment Insurance
   - source_id: jp-nta-public-pension-tax-no-1600
     jurisdiction: jp
     document_class: guidance
@@ -66,3 +234,220 @@ documents:
       normalized_as_of: '2025-04-01'
       validation_tax_year: 2017
       supported_start: '2017-04-01'
+  - source_id: jp-nta-2020-income-tax-tables
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/nta/income-tax/tables/2020
+    title: 令和2年分所得税の税額表・公的年金等に係る雑所得の速算表
+    source_url: https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2020/pdf/058.pdf
+    source_format: pdf
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2020-01-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: National Tax Agency
+      document_subtype: annual_income_tax_calculation_tables
+      program: National individual income tax
+      original_date: 令和2年分
+      normalized_period: 2020-01-01/2020-12-31
+  - source_id: jp-nta-employment-income-deduction-no-1410
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/nta/income-tax/employment-income/no-1410
+    title: No.1410 給与所得控除
+    source_url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1410.htm
+    source_format: html
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2025-04-01'
+    extraction:
+      html_content_selector: '#bodyArea'
+      html_drop_selectors:
+        - .contents-feedback
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: National Tax Agency
+      document_subtype: tax_answer_historical_calculation_guidance
+      program: National individual income tax
+      supported_start: '2017-04-01'
+  - source_id: jp-nta-income-adjustment-deduction-no-1411
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/nta/income-tax/income-adjustment/no-1411
+    title: No.1411 所得金額調整控除
+    source_url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1411.htm
+    source_format: html
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2025-04-01'
+    extraction:
+      html_content_selector: '#bodyArea'
+      html_drop_selectors:
+        - .contents-feedback
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: National Tax Agency
+      document_subtype: tax_answer_calculation_guidance
+      program: National individual income tax
+  - source_id: jp-nta-widow-single-parent-deduction-no-1170
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/nta/income-tax/widow/no-1170
+    title: No.1170 寡婦控除
+    source_url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1170.htm
+    source_format: html
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2025-04-01'
+    extraction:
+      html_content_selector: '#bodyArea'
+      html_drop_selectors:
+        - .contents-feedback
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: National Tax Agency
+      document_subtype: tax_answer_historical_eligibility_guidance
+      program: National individual income tax
+  - source_id: jp-nta-working-student-deduction-no-1175
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/nta/income-tax/working-student/no-1175
+    title: No.1175 勤労学生控除
+    source_url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1175.htm
+    source_format: html
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2025-04-01'
+    extraction:
+      html_content_selector: '#bodyArea'
+      html_drop_selectors:
+        - .contents-feedback
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: National Tax Agency
+      document_subtype: tax_answer_historical_eligibility_guidance
+      program: National individual income tax
+  - source_id: jp-nta-dependent-deduction-no-1180
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/nta/income-tax/dependants/no-1180
+    title: No.1180 扶養控除
+    source_url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1180.htm
+    source_format: html
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2025-04-01'
+    extraction:
+      html_content_selector: '#bodyArea'
+      html_drop_selectors:
+        - .contents-feedback
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: National Tax Agency
+      document_subtype: tax_answer_historical_eligibility_guidance
+      program: National individual income tax
+  - source_id: jp-nta-spouse-deduction-no-1191
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/nta/income-tax/spouse/no-1191
+    title: No.1191 配偶者控除
+    source_url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1191.htm
+    source_format: html
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2025-04-01'
+    extraction:
+      html_content_selector: '#bodyArea'
+      html_drop_selectors:
+        - .contents-feedback
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: National Tax Agency
+      document_subtype: tax_answer_historical_calculation_guidance
+      program: National individual income tax
+  - source_id: jp-nta-special-spouse-deduction-no-1195
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/nta/income-tax/special-spouse/no-1195
+    title: No.1195 配偶者特別控除
+    source_url: https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1195.htm
+    source_format: html
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2025-04-01'
+    extraction:
+      html_content_selector: '#bodyArea'
+      html_drop_selectors:
+        - .contents-feedback
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: National Tax Agency
+      document_subtype: tax_answer_historical_calculation_guidance
+      program: National individual income tax
+  - source_id: jp-nta-2024-fixed-income-tax-credit
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/nta/income-tax/fixed-credit/2024
+    title: 令和6年分所得税の定額減税
+    source_url: https://www.nta.go.jp/publication/pamph/shotoku/0024006-141.pdf
+    source_format: pdf
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2024-01-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: National Tax Agency
+      document_subtype: annual_tax_credit_guidance
+      program: National individual income tax
+      original_date: 令和6年分
+      normalized_period: 2024-01-01/2024-12-31
+  - source_id: jp-nta-2025-income-tax-reform
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/nta/income-tax/reform/2025
+    title: 令和7年度税制改正による所得税の基礎控除の見直し等
+    source_url: https://www.nta.go.jp/publication/pamph/gensen/0025004-025.pdf
+    source_format: pdf
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2025-04-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: National Tax Agency
+      document_subtype: enacted_reform_guidance
+      program: National individual income tax
+      original_date: 令和7年度
+      normalized_tax_year: 2025
+  - source_id: jp-nta-2026-income-tax-reform
+    jurisdiction: jp
+    document_class: guidance
+    citation_path: jp/guidance/nta/income-tax/reform/2026
+    title: 令和8年4月源泉所得税の改正のあらまし
+    source_url: https://www.nta.go.jp/publication/pamph/gensen/2026kaisei.pdf
+    source_format: pdf
+    language: ja
+    source_as_of: '2026-07-23'
+    expression_date: '2026-04-01'
+    extraction:
+      segmentation: single_block
+    metadata:
+      primary_source: true
+      source_authority: National Tax Agency
+      document_subtype: enacted_reform_guidance
+      program: National individual income tax
+      original_date: 令和8年度
+      normalized_tax_year: 2026

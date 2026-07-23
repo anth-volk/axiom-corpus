@@ -25,6 +25,7 @@ from axiom_corpus.corpus.japan_egov import (
     parse_egov_snapshot,
     select_revision_dates,
 )
+from axiom_corpus.corpus.models import DocumentClass
 
 LAW_ID = "340AC0000000033"
 
@@ -39,9 +40,7 @@ def _article(number: str, caption: str, sentence: str) -> dict:
             {
                 "tag": "Paragraph",
                 "attr": {"Num": "1"},
-                "children": [
-                    {"tag": "ParagraphSentence", "attr": {}, "children": [sentence]}
-                ],
+                "children": [{"tag": "ParagraphSentence", "attr": {}, "children": [sentence]}],
             },
         ],
     }
@@ -161,6 +160,27 @@ def test_select_revision_dates_starts_on_april_first_and_deduplicates():
     assert selected[0].revision_ids == ("a", "b")
 
 
+def test_select_revision_dates_does_not_predate_a_new_law():
+    payload = {
+        "law_info": {
+            "law_id": "502CO0000000246",
+            "promulgation_date": "2020-08-14",
+        },
+        "revisions": [
+            {
+                "law_revision_id": "502CO0000000246_20200901_000000000000000",
+                "amendment_enforcement_date": "2020-09-01",
+            }
+        ],
+    }
+    selected = select_revision_dates(
+        payload,
+        start=date(2017, 4, 1),
+        through=date(2026, 7, 23),
+    )
+    assert [item.enforcement_date.isoformat() for item in selected] == ["2020-09-01"]
+
+
 def test_parse_snapshot_separates_main_and_supplementary_articles():
     records, inventory = parse_egov_snapshot(
         _snapshot("2017-04-01"),
@@ -180,9 +200,7 @@ def test_parse_snapshot_separates_main_and_supplementary_articles():
     main = next(record for record in records if record.citation_path.endswith("/article/89"))
     assert "百九十五万円以下" in main.body
     assert main.language == "ja"
-    assert main.metadata["dates"]["law_number_era_year"]["normalized_start"] == (
-        "1965-01-01"
-    )
+    assert main.metadata["dates"]["law_number_era_year"]["normalized_start"] == ("1965-01-01")
     appendix = next(record for record in records if record.kind == "appendix-table")
     assert appendix.body.splitlines() == [
         "別表第五",
@@ -251,6 +269,57 @@ def test_manifest_loader_accepts_defaults_and_rejects_bad_shapes(tmp_path):
             load_japan_egov_laws(manifest)
 
 
+def test_adapter_accepts_one_japanese_regulation_scope(tmp_path):
+    revisions = {
+        "law_info": {"law_id": LAW_ID},
+        "revisions": [],
+    }
+    payloads = {
+        f"{EGOV_API_BASE}/law_revisions/{LAW_ID}": json.dumps(revisions).encode(),
+        f"{EGOV_API_BASE}/law_data/{LAW_ID}?asof=2017-04-01": json.dumps(
+            _snapshot("2017-04-01"), ensure_ascii=False
+        ).encode(),
+    }
+    report = extract_japan_egov(
+        CorpusArtifactStore(tmp_path / "corpus"),
+        version="jp-regulations",
+        laws=(
+            JapanEgovLaw(
+                LAW_ID,
+                title="所得税法施行令",
+                document_class=DocumentClass.REGULATION.value,
+            ),
+        ),
+        through=date(2017, 4, 1),
+        transport=payloads.__getitem__,
+    )
+    assert report.inventory_path.parts[-3:-1] == ("jp", "regulation")
+    assert report.coverage.document_class == DocumentClass.REGULATION.value
+
+
+def test_adapter_rejects_mixed_and_unknown_document_classes(tmp_path):
+    with pytest.raises(ValueError, match="one jp document class"):
+        extract_japan_egov(
+            CorpusArtifactStore(tmp_path / "mixed"),
+            version="mixed",
+            laws=(
+                JapanEgovLaw(LAW_ID),
+                JapanEgovLaw(
+                    "340CO0000000096",
+                    document_class=DocumentClass.REGULATION.value,
+                ),
+            ),
+            through=date(2017, 4, 1),
+        )
+    with pytest.raises(ValueError, match="unsupported Japan e-Gov document class"):
+        extract_japan_egov(
+            CorpusArtifactStore(tmp_path / "unknown"),
+            version="unknown",
+            laws=(JapanEgovLaw(LAW_ID, document_class="unknown"),),
+            through=date(2017, 4, 1),
+        )
+
+
 @pytest.mark.parametrize(
     "payload,message",
     [
@@ -269,9 +338,7 @@ def test_revision_selector_ignores_malformed_rows():
         "law_info": {"law_id": LAW_ID},
         "revisions": [None, {}, {"amendment_enforcement_date": "not-a-date"}],
     }
-    selected = select_revision_dates(
-        payload, start=date(2017, 4, 1), through=date(2017, 4, 1)
-    )
+    selected = select_revision_dates(payload, start=date(2017, 4, 1), through=date(2017, 4, 1))
     assert selected[0].revision_ids == ()
 
 
@@ -384,6 +451,28 @@ def test_adapter_fail_closed_helpers_and_http_transport(monkeypatch):
     assert _request_bytes("https://example.test") == b"official"
 
 
+def test_http_transport_retries_transient_failures(monkeypatch):
+    response = SimpleNamespace(content=b"official", raise_for_status=lambda: None)
+    outcomes = iter(
+        [
+            japan_egov.requests.ConnectionError("temporary DNS failure"),
+            response,
+        ]
+    )
+
+    def get(*args, **kwargs):
+        outcome = next(outcomes)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    delays = []
+    monkeypatch.setattr(japan_egov.requests, "get", get)
+    monkeypatch.setattr(japan_egov.time, "sleep", delays.append)
+    assert _request_bytes("https://example.test") == b"official"
+    assert delays == [1]
+
+
 def test_main_prints_machine_readable_summary(monkeypatch, capsys, tmp_path):
     report = SimpleNamespace(
         version="jp-test",
@@ -394,16 +483,19 @@ def test_main_prints_machine_readable_summary(monkeypatch, capsys, tmp_path):
     )
     monkeypatch.setattr(japan_egov, "load_japan_egov_laws", lambda path: (JapanEgovLaw(LAW_ID),))
     monkeypatch.setattr(japan_egov, "extract_japan_egov", lambda *args, **kwargs: report)
-    assert main(
-        [
-            "--manifest",
-            str(tmp_path / "manifest.yaml"),
-            "--base",
-            str(tmp_path),
-            "--version",
-            "jp-test",
-            "--through",
-            "2017-04-01",
-        ]
-    ) == 0
+    assert (
+        main(
+            [
+                "--manifest",
+                str(tmp_path / "manifest.yaml"),
+                "--base",
+                str(tmp_path),
+                "--version",
+                "jp-test",
+                "--through",
+                "2017-04-01",
+            ]
+        )
+        == 0
+    )
     assert json.loads(capsys.readouterr().out)["coverage_complete"] is True

@@ -10,7 +10,12 @@ RELEASE = ROOT / "manifests/experimental-releases/jp-wave1-2017-04-01-v0.2.0.jso
 APPENDIX_RELEASE = (
     ROOT / "manifests/experimental-releases/jp-wave1-2017-04-01-v0.3.0.json"
 )
-LATEST_RELEASE = ROOT / "manifests/experimental-releases/jp-wave1-2017-04-01-v0.4.0.json"
+PENSION_RELEASE = (
+    ROOT / "manifests/experimental-releases/jp-wave1-2017-04-01-v0.4.0.json"
+)
+LATEST_RELEASE = (
+    ROOT / "manifests/experimental-releases/jp-wave1-2017-04-01-v0.5.0.json"
+)
 
 
 def test_japan_experimental_release_is_explicitly_unsigned_and_complete():
@@ -39,7 +44,7 @@ def test_japan_appendix_table_release_is_explicitly_unsigned_and_complete():
 
 
 def test_japan_public_pension_guidance_release_is_unsigned_and_complete():
-    payload = json.loads(LATEST_RELEASE.read_text())
+    payload = json.loads(PENSION_RELEASE.read_text())
     assert payload["release"] == "jp-wave1-2017-04-01-v0-4-0"
     assert payload["inclusive_start"] == "2017-04-01"
     assert payload["status"] == "experimental-unsigned"
@@ -56,6 +61,25 @@ def test_japan_public_pension_guidance_release_is_unsigned_and_complete():
     )
     assert guidance["source_count"] == guidance["provision_count"] == 7
     assert guidance["matched_count"] == 7
+
+
+def test_japan_wave1_full_source_release_is_unsigned_and_complete():
+    payload = json.loads(LATEST_RELEASE.read_text())
+    assert payload["release"] == "jp-wave1-2017-04-01-v0-5-0"
+    assert payload["inclusive_start"] == "2017-04-01"
+    assert payload["snapshot_through"] == "2026-07-23"
+    assert payload["status"] == "experimental-unsigned"
+    assert payload["signature"] is None
+    assert payload["canonical_axiom_release"] is False
+    assert payload["document_classes"] == ["statute", "regulation", "guidance"]
+    assert payload["source_snapshot_count"] == len(payload["source_snapshots"]) == 725
+    assert len(payload["artifacts"]) == 9
+    coverage = {item["document_class"]: item for item in payload["coverage"]}
+    assert set(coverage) == {"statute", "regulation", "guidance"}
+    assert all(item["complete"] for item in coverage.values())
+    assert coverage["statute"]["provision_count"] == 481379
+    assert coverage["regulation"]["provision_count"] == 340095
+    assert coverage["guidance"]["provision_count"] == 131
 
 
 def test_japan_agency_manifest_preserves_japanese_calendar_metadata():
