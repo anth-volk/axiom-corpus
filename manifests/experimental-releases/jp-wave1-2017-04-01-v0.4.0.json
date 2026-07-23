@@ -1,0 +1,121 @@
+{
+  "format": "anth-volk/axiom-corpus-experimental-release/v1",
+  "release": "jp-wave1-2017-04-01-v0-4-0",
+  "status": "experimental-unsigned",
+  "jurisdiction": "jp",
+  "document_classes": [
+    "statute",
+    "guidance"
+  ],
+  "inclusive_start": "2017-04-01",
+  "snapshot_date": "2017-04-01",
+  "upstream_api": "https://laws.e-gov.go.jp/api/2",
+  "generator_manifests": [
+    "manifests/jp-wave1-egov.yaml",
+    "manifests/jp-wave1-agency-guidance.yaml"
+  ],
+  "source_snapshots": [
+    {
+      "law_id": "329AC0000000115",
+      "sha256": "ee144fcc1c622b3d067afdb944ee1505321ff5663988250b50279c02547714d2"
+    },
+    {
+      "law_id": "332AC0000000026",
+      "sha256": "d9a1fa7290b36d691e082332cce1536fd5d716f27ad9ed041f2ea9390b02ab91"
+    },
+    {
+      "law_id": "334AC0000000141",
+      "sha256": "ab51e2f8a5b311612a8fa92edfc35e26456e121593d8ee29fad355d6c5993ac6"
+    },
+    {
+      "law_id": "337AC0000000066",
+      "sha256": "5c85ca257581aa6ed0016a982c8d78401800a0f8e39dbafc74f01b9b5a5a0652"
+    },
+    {
+      "law_id": "336AC0000000238",
+      "sha256": "6c9f245a08cae67b4acc8b50dbf1b50039c3221d443464f4a62aa203ed081827"
+    },
+    {
+      "law_id": "339AC0000000134",
+      "sha256": "bea6198464da316bbcf2dd8f9e0e13ac098236dd9fcb417b0b9fb61c401d3d3e"
+    },
+    {
+      "law_id": "340AC0000000033",
+      "sha256": "328d5dfb252bc80b801a1245c1c0017bc716ff10808849428b05053add14986e"
+    },
+    {
+      "law_id": "346AC0000000073",
+      "sha256": "860134e1e91a749ac43c1719265fc1c4c793a3a2a9f8b3dcbca958f0e6dd3298"
+    },
+    {
+      "law_id": "349AC0000000116",
+      "sha256": "b251a1764116a9fad54509d029a012ea0cbfec0dcdad627af808c0a67d7e6e75"
+    },
+    {
+      "law_id": "423AC0000000117",
+      "sha256": "cf477c7e21dd8a5076edb466e262b0abb6c69d7365dcc34c7cc5d36df7ebc264"
+    },
+    {
+      "source_id": "jp-jps-national-pension-contribution-history",
+      "sha256": "90f854c5f1b90e5b3c7a2d81f09163548eb2904ad28684cd1efda451e90b7bf7"
+    },
+    {
+      "source_id": "jp-mhlw-employment-insurance-rates-fy2017",
+      "sha256": "439200e157c653e3184e7638da9f4711a8e898c82c6ac34e8009d50ab1d51bff"
+    },
+    {
+      "source_id": "jp-nta-public-pension-tax-no-1600",
+      "sha256": "bef235a5c81323ecb26440ff6156508a89f8b07c9c7aecffdc2ec731ca910523"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "data/corpus/inventory/jp/statute/2017-04-01-jp-wave1.json",
+      "bytes": 3795457,
+      "sha256": "05b6cb0d314ae697dd5623d6d33e10d2a7d4c93c7ed9ac0c83ec5753eeba0aec"
+    },
+    {
+      "path": "data/corpus/provisions/jp/statute/2017-04-01-jp-wave1.jsonl",
+      "bytes": 43076652,
+      "sha256": "6e4ea7b1d89839de6a29cfaa3e1e52c090a872e9b6f5b4d0b0f387a0086007ff"
+    },
+    {
+      "path": "data/corpus/coverage/jp/statute/2017-04-01-jp-wave1.json",
+      "bytes": 324,
+      "sha256": "1cecd03fd3b1fedcdb20808666be5e509a4a2bc8a8c01357d559d49173bc8e8c"
+    },
+    {
+      "path": "data/corpus/inventory/jp/guidance/2017-04-01-jp-wave1-agency.json",
+      "bytes": 8516,
+      "sha256": "4667c9cd26b9fc11638d2ab8b0fde9b32ca512a21ec27f870ec9a2e8d5817aed"
+    },
+    {
+      "path": "data/corpus/provisions/jp/guidance/2017-04-01-jp-wave1-agency.jsonl",
+      "bytes": 25662,
+      "sha256": "ed7a65ee571d7a0fb02fe6bdd3d7a9b443bd0c7d84489c9a0e1167e66e03dc33"
+    },
+    {
+      "path": "data/corpus/coverage/jp/guidance/2017-04-01-jp-wave1-agency.json",
+      "bytes": 323,
+      "sha256": "300e030e6f9f05b8f8b5a91e752cca3bf79eb444fd9c62bbcb7b6cc70068137a"
+    }
+  ],
+  "coverage": [
+    {
+      "document_class": "statute",
+      "complete": true,
+      "source_count": 7159,
+      "provision_count": 7159,
+      "matched_count": 7159
+    },
+    {
+      "document_class": "guidance",
+      "complete": true,
+      "source_count": 7,
+      "provision_count": 7,
+      "matched_count": 7
+    }
+  ],
+  "signature": null,
+  "canonical_axiom_release": false
+}

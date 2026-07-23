@@ -1,0 +1,1 @@
+Add source-first Japanese e-Gov Law API ingestion for articles and statutory appendix tables, lossless Japanese-era and fiscal-year date normalization from the April 1, 2017 corpus boundary, and stable single-block extraction for the FY2017 MHLW rate notice.

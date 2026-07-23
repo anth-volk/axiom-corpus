@@ -1,0 +1,110 @@
+{
+  "format": "anth-volk/axiom-corpus-experimental-release/v1",
+  "release": "jp-wave1-2017-04-01-v0-3-0",
+  "status": "experimental-unsigned",
+  "jurisdiction": "jp",
+  "document_classes": ["statute", "guidance"],
+  "inclusive_start": "2017-04-01",
+  "snapshot_date": "2017-04-01",
+  "upstream_api": "https://laws.e-gov.go.jp/api/2",
+  "generator_manifests": [
+    "manifests/jp-wave1-egov.yaml",
+    "manifests/jp-wave1-agency-guidance.yaml"
+  ],
+  "source_snapshots": [
+    {
+      "law_id": "329AC0000000115",
+      "sha256": "ee144fcc1c622b3d067afdb944ee1505321ff5663988250b50279c02547714d2"
+    },
+    {
+      "law_id": "332AC0000000026",
+      "sha256": "d9a1fa7290b36d691e082332cce1536fd5d716f27ad9ed041f2ea9390b02ab91"
+    },
+    {
+      "law_id": "334AC0000000141",
+      "sha256": "ab51e2f8a5b311612a8fa92edfc35e26456e121593d8ee29fad355d6c5993ac6"
+    },
+    {
+      "law_id": "336AC0000000238",
+      "sha256": "6c9f245a08cae67b4acc8b50dbf1b50039c3221d443464f4a62aa203ed081827"
+    },
+    {
+      "law_id": "339AC0000000134",
+      "sha256": "bea6198464da316bbcf2dd8f9e0e13ac098236dd9fcb417b0b9fb61c401d3d3e"
+    },
+    {
+      "law_id": "340AC0000000033",
+      "sha256": "328d5dfb252bc80b801a1245c1c0017bc716ff10808849428b05053add14986e"
+    },
+    {
+      "law_id": "346AC0000000073",
+      "sha256": "860134e1e91a749ac43c1719265fc1c4c793a3a2a9f8b3dcbca958f0e6dd3298"
+    },
+    {
+      "law_id": "349AC0000000116",
+      "sha256": "b251a1764116a9fad54509d029a012ea0cbfec0dcdad627af808c0a67d7e6e75"
+    },
+    {
+      "law_id": "423AC0000000117",
+      "sha256": "cf477c7e21dd8a5076edb466e262b0abb6c69d7365dcc34c7cc5d36df7ebc264"
+    },
+    {
+      "source_id": "jp-jps-national-pension-contribution-history",
+      "sha256": "90f854c5f1b90e5b3c7a2d81f09163548eb2904ad28684cd1efda451e90b7bf7"
+    },
+    {
+      "source_id": "jp-mhlw-employment-insurance-rates-fy2017",
+      "sha256": "439200e157c653e3184e7638da9f4711a8e898c82c6ac34e8009d50ab1d51bff"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "data/corpus/inventory/jp/statute/2017-04-01-jp-wave1.json",
+      "bytes": 3618235,
+      "sha256": "cf8021b879527cfbf1ea947f788eaa621b3896664ef4f3200a831584737ab62e"
+    },
+    {
+      "path": "data/corpus/provisions/jp/statute/2017-04-01-jp-wave1.jsonl",
+      "bytes": 41593618,
+      "sha256": "8ace74d13b28e2afd820a4db8b365ddd13553f1e3409677e159eb6a7c72cc64f"
+    },
+    {
+      "path": "data/corpus/coverage/jp/statute/2017-04-01-jp-wave1.json",
+      "bytes": 324,
+      "sha256": "523719875ac0daea2315ae273563b2156a571d979fdf0b8b7067561156a8dd95"
+    },
+    {
+      "path": "data/corpus/inventory/jp/guidance/2017-04-01-jp-wave1-agency.json",
+      "bytes": 5609,
+      "sha256": "7991972b004b90c967738721bd04de33c9284137ea5931edf5ea744e0a56f0cf"
+    },
+    {
+      "path": "data/corpus/provisions/jp/guidance/2017-04-01-jp-wave1-agency.jsonl",
+      "bytes": 14657,
+      "sha256": "7f93f6c7c62daa9926d822c51607db955401adb4873d33c32226e0e43b027d6b"
+    },
+    {
+      "path": "data/corpus/coverage/jp/guidance/2017-04-01-jp-wave1-agency.json",
+      "bytes": 323,
+      "sha256": "b9a458b452c9897324bbeeed7c0f08f38e24d31667f73c6b9a7313f59114bef4"
+    }
+  ],
+  "coverage": [
+    {
+      "document_class": "statute",
+      "complete": true,
+      "source_count": 6822,
+      "provision_count": 6822,
+      "matched_count": 6822
+    },
+    {
+      "document_class": "guidance",
+      "complete": true,
+      "source_count": 5,
+      "provision_count": 5,
+      "matched_count": 5
+    }
+  ],
+  "signature": null,
+  "canonical_axiom_release": false
+}

@@ -1,0 +1,1 @@
+Retain the official NTA historical public-pension calculation guidance and the 2017 National Tax General Rules Act snapshot needed to encode and validate Japan's pension-income and taxable-base rules.
